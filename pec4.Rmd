@@ -1,0 +1,22 @@
+---
+title: "PEC4"
+author:
+  - Ignacio Titos
+  - Oier Urquijo
+output:
+  html_document:
+    toc: true
+date: "`r Sys.Date()`"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Sección 1
+
+Para la realización de la PEC4 hemos decidido utilizar el dataset Schizofrenia Symptoms Analysis de MD. Ismiel Hossen Abir que se puede encontrar en [Kaggle](https://www.kaggle.com/code/mdismielhossenabir/schizophrenia-symptoms-analysis/). Este dataset público nos proporciona información sobre varios individuos, entre las que podemos encontrar la edad, género, estado civil, síntomas que pueda tener el paciente (fatiga, dolor, etc.) y la variable objetivo Schizofrenia (que indica el grado de propensión que tiene el individuo de sufrir esquizofrenia).
+
+Tenemos bastante interés en hacer un estudio sobre la salud mental y hemos pensado que analizar una enfermedad como la esquizofrenia podría ser muy interesante. En lo que respecta al conjunto de datos seleccionado, hemos decidido quedarnos con este debido a que presenta unas variables sencillas pero relevantes y, comparándolo con otros datasets relacionados que hemos valorado, nos resulta un dataset fácil de utilizar, ya que por ejemplo las variables de los síntomas vienen normalizadas en función de la gravedad. Dicho esto, este dataset parece que se ha generado artificialmente y no hay indicios de que los datos representen casos reales. Aunque para un análisis profesional de la esquizofrenia es imprescincible utilizar datos verídicos, obtener datos reales es una tarea extremadamente compleja y se podrían tener problemas de privacidad de datos. Es por ello que el hecho de que sean datos ficticios nos facilita el trabajo a la hora de hacer un análisis a nivel académico.
+
+El objetivo de este análisis es encontrar una correlación entre los síntomas que pueda tener un individuo y su grado de propensidad a la esquizofrenia.
