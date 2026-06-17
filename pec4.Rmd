@@ -4,19 +4,649 @@ author:
   - Ignacio Titos
   - Oier Urquijo
 output:
-  html_document:
-    toc: true
-date: "`r Sys.Date()`"
+  pdf_document: default
+  html_document: default
 ---
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
-```
+## Sección 1. Contexto y objetivo del estudio
 
-# Sección 1
-
-Para la realización de la PEC4 hemos decidido utilizar el dataset Schizofrenia Symptoms Analysis de MD. Ismiel Hossen Abir que se puede encontrar en [Kaggle](https://www.kaggle.com/code/mdismielhossenabir/schizophrenia-symptoms-analysis/). Este dataset público nos proporciona información sobre varios individuos, entre las que podemos encontrar la edad, género, estado civil, síntomas que pueda tener el paciente (fatiga, dolor, etc.) y la variable objetivo Schizofrenia (que indica el grado de propensión que tiene el individuo de sufrir esquizofrenia).
+Para la realización de la PEC4 hemos decidido utilizar el dataset Schizofrenia Symptoms Analysis de MD. Ismiel Hossen Abir que se puede encontrar en [Kaggle](https://www.kaggle.com/code/mdismielhossenabir/schizophrenia-symptoms-analysis/). Este dataset público nos proporciona información sobre varios individuos, entre las que podemos encontrar la edad, género, estado civil, síntomas que pueda tener el paciente (fatiga, dolor, etc.) y la variable objetivo *Schizofrenia* (que indica el grado de propensión que tiene el individuo de sufrir esquizofrenia).
 
 Tenemos bastante interés en hacer un estudio sobre la salud mental y hemos pensado que analizar una enfermedad como la esquizofrenia podría ser muy interesante. En lo que respecta al conjunto de datos seleccionado, hemos decidido quedarnos con este debido a que presenta unas variables sencillas pero relevantes y, comparándolo con otros datasets relacionados que hemos valorado, nos resulta un dataset fácil de utilizar, ya que por ejemplo las variables de los síntomas vienen normalizadas en función de la gravedad. Dicho esto, este dataset parece que se ha generado artificialmente y no hay indicios de que los datos representen casos reales. Aunque para un análisis profesional de la esquizofrenia es imprescincible utilizar datos verídicos, obtener datos reales es una tarea extremadamente compleja y se podrían tener problemas de privacidad de datos. Es por ello que el hecho de que sean datos ficticios nos facilita el trabajo a la hora de hacer un análisis a nivel académico.
 
 El objetivo de este análisis es encontrar una correlación entre los síntomas que pueda tener un individuo y su grado de propensidad a la esquizofrenia.
+
+## Sección 2. Prospección y preparación de los datos
+
+### 2.1 Descripción de los datos
+
+
+```{r}
+#data <- read.csv("~/PEC4_IO/data/SchizophreniaSymptomnsData.csv")
+data <- read.csv("C:/Users/oieru.DESKTOP-VQD4TJN/Downloads/SchizophreniaSymptomnsData.csv")
+
+head(data)
+
+summary(data)
+
+str(data)
+
+colSums(is.na(data))
+```
+A partir de los resultados obtenidos, podemos describir lo siguiente:
+
+* **Descripción general del conjunto de datos:** Hemos importado un archivo *CSV*. Este conjunto de datos contiene información sobre una muestra de pacientes, incluyendo variables sociodemográficas y métricas clínicas de diferentes síntomas (fatiga, lentitud, dolor, higiene y movimiento) para determinar su grado de propensión a la esquizofrenia.
+
+* **Tamaño del conjunto de datos:** El dataset está formado por **5000 observaciones** (filas) y **10 variables** (columnas).
+
+* **Tipo y clasificación de las variables:**
+    * **Categóricas nominales:** `Name` (identificador único), `Gender` (género) y `Marital_Status` (estado civil).
+    * **Categórica ordinal:** `Schizophrenia` (indica niveles de propensión o gravedad). Actualmente importada como cadena de texto (chr).
+    * **Numérica discreta:** `Age` (edad del paciente en años).
+    * **Numéricas continuas:** `Fatigue`, `Slowing`, `Pain`, `Hygiene` y `Movement` (puntuaciones que miden la intensidad de los síntomas).
+    
+* **Detección de valores nulos:** Mediante la función `colSums(is.na())` hemos detectado que existen valores perdidos (NAs) en tres de las variables clínicas: `Fatigue` (244 nulos), `Slowing` (229 nulos) y `Pain` (242 nulos). El resto de las columnas no presentan valores ausentes.
+
+* **Valoración del conjunto de datos:** 
+    * **Transformaciones necesarias:** Las variables de tipo carácter (`Gender`, `Marital_Status` y `Schizophrenia`) deberían transformarse a tipo factor para un análisis estadístico más riguroso en R. En el caso de `Schizophrenia`, debería configurarse como un factor ordenado (*ordered factor*). Asimismo, se deberá tomar una decisión sobre la imputación o eliminación de las filas con valores nulos (NAs) antes de aplicar cualquier modelo algorítmico.
+
+    * **Inconsistencias:** Al observar el resultado de la función `summary()`, las variables sintomatológicas presentan valores mínimos negativos (por ejemplo, -0.09) y máximos ligeramente por encima de 1 (por ejemplo, 1.09). Si se supone que estas puntuaciones representan un índice estandarizado del 0 al 1, estos valores atípicos indicarían errores de medición o inconsistencias, requiriendo un tratamiento de limpieza (como truncar los valores).
+    
+### 2.2 Preguntas objetivo
+
+#### Pregunta 1. ¿Cuál es la edad promedio de los pacientes según su propensión de esquizofrenia?
+
+```{r}
+aggregate(Age ~ Schizophrenia, data, FUN = mean)
+```
+
+#### Pregunta 2. ¿Cuántos pacientes de cada género presentan cada tipo de propensión esquizoide?
+
+```{r}
+data_proneness_genre <- table(data$Gender, data$Schizophrenia)
+
+data_proneness_genre
+```
+
+#### Pregunta 3. ¿Cuál es el nivel promedio de deterioro en la Higiene (`Hygiene`) y Lentitud (`Slowing`) según el grado de propensión a la esquizofrenia (`Schizophrenia`)?
+
+
+```{r}
+aggregate(cbind(Hygiene, Slowing) ~ Schizophrenia, data = data, 
+          FUN = function(x) mean(x, na.rm = TRUE))
+```
+
+#### Pregunta 4. ¿Cuántos pacientes de cada estado civil (`Marital_Status`) presentan un dolor severo (superior a 0.8 en la variable `Pain`)?
+
+```{r}
+# Filtramos los datos para quedarnos solo con los pacientes con dolor > 0.8
+dolor_severo <- subset(data, Pain > 0.8)
+
+# Generamos el recuento de esos pacientes críticos según su estado civil
+table(dolor_severo$Marital_Status)
+```
+
+¿Y si lo cruzamos con su nivel de propensión a la esquizofrenia?
+
+```{r}
+# Filtramos los datos para aislar los casos de dolor agudo
+dolor_severo <- subset(data, Pain > 0.8)
+
+# Ordenamos según los niveles de esquizofrenia
+dolor_severo$Schizophrenia <- factor(dolor_severo$Schizophrenia, 
+                                     levels = c("Low Proneness", 
+                                                "Moderate Proneness", 
+                                                "Elevated Proneness", 
+                                                "High Proneness", 
+                                                "Very High Proneness"), 
+                                     ordered = TRUE)
+
+# Generamos la tabla cruzada de Estado Civil vs Esquizofrenia para ese subgrupo
+table(dolor_severo$Marital_Status, dolor_severo$Schizophrenia)
+```
+
+
+## Sección 3. Análisis exploratorio de los datos
+
+### 3.1 Análisis descriptivo y gráfico
+
+En esta sección procedemos a realizar un análisis descriptivo del conjunto de datos, apoyándonos tanto en resúmenes paramétricos como en representaciones gráficas que nos permitan entender la distribución de las variables y su comportamiento.
+
+* **Resumen Paramétrico**:
+
+```{r}
+summary(data)
+
+# Para las variables numéricas calculamos la desviación estandar
+variables_num <- c("Age", "Fatigue", "Slowing", "Pain", "Hygiene", "Movement")
+sapply(data[, variables_num], sd, na.rm = TRUE)
+```
+
+Se observa que la desviación estándar es muy similar en todas las variables de síntomas clínicos (rondando el 0.29), lo que indica que presentan un grado de dispersión parecido y sugieren estar medidas en la misma escala (índices entre 0 y 1).
+
+* **Representaciones gráficas**:
+
+```{r message=FALSE, warning=FALSE}
+# Cargamos la librería
+library(ggplot2)
+```
+  
+  * **Análisis de Distribución y Frecuencias**:
+  
+**1. Distribución de todas las variables numéricas:**
+
+```{r warning=FALSE, message=FALSE}
+library(tidyverse)
+
+# Seleccionamos solo las columnas numéricas de interés
+datos_numericos <- data[, c("Age", "Fatigue", "Slowing", "Pain", "Hygiene", "Movement")]
+
+# Transformamos los datos a formato largo para poder usar facet_wrap
+datos_largos <- pivot_longer(datos_numericos, cols = everything(), 
+                             names_to = "Variable", values_to = "Valor")
+
+# Generamos el panel de histogramas
+ggplot(datos_largos, aes(x = Valor, fill = Variable)) +
+  geom_histogram(bins = 20, color = "black", alpha = 0.7) +
+  facet_wrap(~ Variable, scales = "free") +
+  scale_fill_brewer(palette = "Set2") +   # Paleta de colores suaves
+  labs(title = "Distribución de los Síntomas Clínicos y la Edad",
+       x = "Puntuación / Años",
+       y = "Frecuencia") +
+  theme_minimal() +
+  theme(legend.position = "none") # Ocultamos la leyenda porque el título ya lo indica
+```
+
+**2. Frecuencia de una variable categórica:** 
+
+```{r warning=FALSE}
+# Aseguramos que la variable sea un factor ordenado para una correcta visualización
+data$Schizophrenia <- factor(data$Schizophrenia, 
+                             levels = c("Low Proneness", "Moderate Proneness", 
+                                        "Elevated Proneness", "High Proneness", 
+                                        "Very High Proneness"), 
+                             ordered = TRUE)
+
+ggplot(data, aes(x = Schizophrenia, fill = Schizophrenia)) +
+  geom_bar(color = "black", alpha = 0.8) +
+  scale_fill_brewer(palette = "YlOrRd") + # Paleta de colores secuencial
+  labs(title = "Volumen de Pacientes por Nivel de Propensión",
+       x = "Nivel de Propensión a la Esquizofrenia",
+       y = "Cantidad de pacientes") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "none") 
+```
+  
+  * **Relación entre Variables**:
+
+**3. Matriz de dispersión:**
+```{r}
+# Usamos pairs para las columnas de síntomas
+pairs(data[, c("Fatigue", "Slowing", "Pain", "Hygiene", "Movement")], 
+      main = "Matriz de dispersión de síntomas clínicos",
+      col = "darkblue", pch = 16, cex = 0.5)
+```
+
+**4. Distribución de todos los síntomas según Diagnóstico:**
+
+```{r fig.width=10, fig.height=6, warning=FALSE, message=FALSE}
+library(tidyverse)
+
+# Seleccionamos y transformamos los datos
+datos_box <- data[, c("Fatigue", "Slowing", "Pain", "Hygiene", "Movement", "Schizophrenia")]
+datos_largos_box <- pivot_longer(datos_box, 
+                                 cols = c("Fatigue", "Slowing", "Pain", "Hygiene", "Movement"), 
+                                 names_to = "Sintoma", 
+                                 values_to = "Puntuacion")
+
+# Generamos el panel de boxplots clásico y limpio
+ggplot(datos_largos_box, aes(x = Schizophrenia, y = Puntuacion, fill = Schizophrenia)) +
+  geom_boxplot(alpha = 0.8, color = "black") +
+  facet_wrap(~ Sintoma, ncol = 3) +
+  scale_fill_brewer(palette = "YlOrRd") + 
+  labs(title = "Evolución de los Síntomas Clínicos según Diagnóstico",
+       x = "", 
+       y = "Puntuación Clínica") +
+  theme_bw() + 
+  theme(
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+    strip.background = element_rect(fill = "#2C3E50"),
+    strip.text = element_text(color = "white", face = "bold", size = 11),
+    legend.position = "bottom",
+    legend.title = element_blank(),
+    legend.text = element_text(size = 10)
+  )
+```
+
+**5. Correlación de las variables numéricas con el nivel de esquizofrenia**
+
+```{r}
+# Aseguramos que la esquizofrenia sea un factor ordenado
+data$Schizophrenia <- factor(data$Schizophrenia, 
+                             levels = c("Low Proneness", "Moderate Proneness", 
+                                        "Elevated Proneness", "High Proneness", 
+                                        "Very High Proneness"), 
+                             ordered = TRUE)
+
+# Asignamos una paleta de 5 colores (de verde a rojo oscuro) según el nivel
+colores_esqui <- c("lightblue", "gold", "darkgreen", "orange", "red")[as.numeric(data$Schizophrenia)]
+
+# Dibujamos el pairs para todas las variables numéricas, aplicando los colores
+pairs(data[, c("Age", "Fatigue", "Slowing", "Pain", "Hygiene", "Movement")], 
+      main = "Dispersión de variables coloreada por Nivel de Esquizofrenia",
+      col = colores_esqui, pch = 16, cex = 0.5)
+```
+
+
+  * **Análisis global de correlaciones y dispersión**
+
+Para identificar posibles relaciones subyacentes en el conjunto de datos, procedemos a cruzar todas las variables numéricas de forma simultánea.
+
+**6. Estadística Descriptiva: Matriz de Correlación**
+Calculamos la matriz de correlación de Pearson para observar matemáticamente el grado de dependencia lineal entre la edad y los distintos síntomas.
+
+```{r warning=FALSE, message=FALSE}
+library(tidyverse)
+
+# Aislamos las variables numéricas y eliminamos nulos para la correlación
+datos_num <- na.omit(data[, c("Age", "Fatigue", "Slowing", "Pain", "Hygiene", "Movement")])
+
+# Calculamos la matriz de correlación
+matriz_correlacion <- cor(datos_num)
+round(matriz_correlacion, 2)
+```
+
+
+**2. Representaciones Gráficas Globales**
+
+
+**Gráfico B: Mapa de Calor de Correlaciones**
+Convertimos la matriz matemática en un formato visual donde los colores intensos revelan relaciones fuertes, facilitando la interpretación directa.
+
+```{r}
+# Transformamos la matriz en formato largo para que ggplot2 pueda leerla
+matriz_larga <- as.data.frame(as.table(matriz_correlacion))
+
+# Generamos el gráfico
+ggplot(matriz_larga, aes(x = Var1, y = Var2, fill = Freq)) +
+  geom_tile(color = "white") +
+  scale_fill_gradient2(low = "blue", high = "red", mid = "white", 
+                       midpoint = 0, limit = c(-1,1), name="Pearson") +
+  labs(title = "Mapa de Calor de Correlaciones (Todas vs Todas)",
+       x = "Variables", y = "Variables") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+
+Para profundizar en la búsqueda de relaciones subyacentes, procedemos a transformar las variables categóricas en valores numéricos. Esto nos permitirá calcular una matriz de correlación global (Pearson) e identificar si los síntomas, que parecían independientes entre sí, guardan relación con el perfil demográfico o el diagnóstico final del paciente.
+
+```{r warning=FALSE, message=FALSE}
+library(tidyverse)
+library(ggplot2)
+
+# Hacemos una copia de los datos para no alterar el original
+datos_cor <- data
+
+# Transformaciones de Categóricas a Numéricas
+# Esquizofrenia (Factor Ordinal: 1 a 5)
+datos_cor$Schizophrenia <- as.numeric(factor(datos_cor$Schizophrenia, 
+                                     levels = c("Low Proneness", "Moderate Proneness", 
+                                                "Elevated Proneness", "High Proneness", 
+                                                "Very High Proneness"), ordered = TRUE))
+
+# Género (Factor Nominal a binario: 1 y 2)
+datos_cor$Gender <- as.numeric(as.factor(datos_cor$Gender))
+
+# Estado Civil (Factor Nominal a numérico: 1 a 4)
+datos_cor$Marital_Status <- as.numeric(as.factor(datos_cor$Marital_Status))
+
+# Nos quedamos solo con las variables a cruzar y eliminamos los NAs
+datos_completos <- na.omit(datos_cor[, c("Age", "Gender", "Marital_Status", 
+                                         "Fatigue", "Slowing", "Pain", 
+                                         "Hygiene", "Movement", "Schizophrenia")])
+
+# Calculamos la matriz de correlación
+matriz_total <- cor(datos_completos)
+
+# Representación gráfica: Mapa de calor con los valores exactos
+matriz_larga_total <- as.data.frame(as.table(matriz_total))
+
+ggplot(matriz_larga_total, aes(x = Var1, y = Var2, fill = Freq)) +
+  geom_tile(color = "white") +
+  scale_fill_gradient2(low = "blue", high = "red", mid = "white", 
+                       midpoint = 0, limit = c(-1,1), name="Pearson") +
+  geom_text(aes(label = round(Freq, 2)), size = 3) + # Añade los números exactos
+  labs(title = "Mapa de Calor de Correlación Global",
+       x = "", y = "") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+  * **Contrastes e hipótesis**:
+Relacionamos ahora la esquizofrenia (categórica) con las demás variables categóricas, para ver si existe relación entre ellas. Se aplicará la prueba de ji al cuadrado.
+
+```{r}
+# Relación entre Esquizofrenia y Género
+tabla_genero <- table(data$Schizophrenia, data$Gender)
+chisq.test(tabla_genero)
+
+# Relación entre Esquizofrenia y Estado Civil
+tabla_estado_civil <- table(data$Schizophrenia, data$Marital_Status)
+chisq.test(tabla_estado_civil)
+```
+
+El p-value es muy grande, por lo que no hay significancia estadística de que haya relación entre estas variables.
+
+
+### 3.2 Ejercicios de probabilidad
+
+#### a) Función de cálculo de interés
+
+Definimos una función que calcula la **probabilidad empírica** de que un paciente seleccionado al azar supere un umbral clínico peligroso para un síntoma determinado.
+
+```{r}
+calcular_probabilidad_sintoma <- function(df, sintoma, umbral) {
+  # Extraemos la columna del síntoma eliminando los valores nulos
+  vector_sintoma <- na.omit(df[[sintoma]])
+  
+  # Calculamos cuántos casos superan el umbral de criticidad
+  casos_criticos <- sum(vector_sintoma > umbral)
+  total_validos <- length(vector_sintoma)
+  
+  # Calculamos la probabilidad
+  probabilidad <- casos_criticos / total_validos
+  
+  return(probabilidad)
+}
+
+# Ejemplo de uso: Probabilidad empírica de encontrar un paciente con dolor > 0.8
+prob_dolor <- calcular_probabilidad_sintoma(data, "Pain", 0.8)
+paste("Probabilidad empírica de dolor agudo (>0.8):", round(prob_dolor, 4))
+```
+
+**Enunciado 1 (Probabilidad Marginal):** Si seleccionamos a un paciente al azar de nuestro conjunto de datos, ¿cuál es la probabilidad de que su diagnóstico sea "High Proneness"?
+```{r}
+tabla_prop <- prop.table(table(data$Schizophrenia))
+tabla_prop["High Proneness"]
+```
+
+
+
+**Enunciado 2 (Probabilidad Condicional):** Sabiendo que un paciente es viudo (`Widowed`), ¿cuál es la probabilidad empírica de que sufra un grado de fatiga severo (`Fatigue > 0.8`)?
+```{r}
+# Aislamos a los pacientes viudos y quitamos nulos
+viudos <- subset(data, Marital_Status == "Widowed" & !is.na(Fatigue))
+
+# Calculamos la probabilidad condicionada
+prob_condicional <- sum(viudos$Fatigue > 0.8) / nrow(viudos)
+prob_condicional
+```
+
+**Enunciado 3 (Probabilidad Teórica con Distribución Normal):** Asumiendo que la variable Edad (`Age`) sigue una distribución normal basada en su media y desviación estándar poblacional, ¿cuál es la probabilidad teórica de encontrar a un paciente mayor de 90 años?
+```{r}
+media_edad <- mean(data$Age)
+desv_edad <- sd(data$Age)
+
+# Calculamos P(X > 90) usando pnorm (cola superior)
+prob_normal <- pnorm(90, mean = media_edad, sd = desv_edad, lower.tail = FALSE)
+prob_normal
+```
+
+
+#### c) Modelo de Simulación
+Generamos una simulación de **1000 nuevos pacientes** asumiendo una distribución normal. ¿Cuántos de estos pacientes simulados presentarían un estado crítico superando el valor de 0.9 en el síntoma de Lentitud?
+
+```{r}
+# Extraemos los parámetros estadísticos del dataset real
+media_slowing <- mean(data$Slowing, na.rm = TRUE)
+sd_slowing <- sd(data$Slowing, na.rm = TRUE)
+
+# Generamos la simulación (fijamos semilla para reproducibilidad de la corrección)
+set.seed(123)
+simulacion_pacientes <- rnorm(n = 1000, mean = media_slowing, sd = sd_slowing)
+
+# Representamos visualmente la simulación generada
+hist(simulacion_pacientes, col = "plum", breaks = 20,
+     main = "Simulación de Cohorte: Síntomas de Lentitud (n=1000)", 
+     xlab = "Puntuación de Lentitud simulada")
+
+# Calculamos cuántos pacientes simulados superan el umbral crítico
+casos_simulados_criticos <- sum(simulacion_pacientes > 0.9)
+paste("Pacientes críticos en la simulación:", casos_simulados_criticos, "de 1000")
+```
+
+## Sección 4. Modelos de aprendizaje automático
+
+El dataset con el que hemos trabajado presenta una columna Schizofrenia que marca la clase real de cada individuo. Debido a esto, es lógico pensar que utilizar un modelo de aprendizaje supervisado para hacer una tarea de clasificación es una elección muy adecuada.
+
+<!-- PONER AQUÍ SECCIÓN APRENDIZAJE SUPERVISADO -->
+
+Por otro lado, teniendo en cuenta que el dataset cuenta con varias columnas que representan los diferentes síntomas que puede tener cada individuo, se puede utilizar un modelo de aprendizaje no supervisado para poder observar si un modelo de *clustering* sería capaz de agrupar pacientes que tengan síntomas similares.
+
+El primer paso es definir el número de clústers que se van a utilizar. Los métodos más comunes para ello en aprendizaje no supervisado son el método del codo y el método de la silueta.
+
+En el método del codo se mira la inercia intra-clúster, es decir, en cada clúster se mide la distancia de cada punto respecto al centro del clúster. El cómputo de todas las distancias de un grupo se llama inercia, y cuanto más baja sea más compacto y mejor definido estará el cluster. El número óptimo de clústers lo define el codo, que representa el punto en el que el gráfico presenta un cambio abrupto.
+```{r}
+# Se importa factoextra para generar los gráficos
+library(factoextra)
+
+# Definir los datos que se van a utilizar
+datos_kmeans <- na.omit(data[, c("Fatigue", "Slowing", "Pain", "Hygiene", "Movement")])
+
+# Se crea un gráfico WSS (Within Sum of Squares) ó intra-clúster
+fviz_nbclust(datos_kmeans, kmeans, method = "wss") +
+  labs(title = "Método del codo",
+       x = "Número de clústers (k)",
+       y = "Inercia intra-clúster") +
+  theme_minimal()
+```
+Uno de los problemas de este método es que a veces es complicado definir dónde se encuentra el codo. En este caso, por ejemplo, el gráfico muestra una línea que no presenta un punto de inflexión demasiado evidente. Es por ello que también se puede aplicar el método de la silueta.
+
+En el método de la silueta se mide la distancia inter-clúster, es decir, se comprueba la separación entre los diferentes grupos. Un valor mayor representa una mejor separación, y el número óptimo de clústers es el punto que maximiza dicho valor.
+
+```{r}
+# Se crea un gráfico de silueta ó inter-clúster
+fviz_nbclust(datos_kmeans, kmeans, method = "silhouette") +
+  labs(title = "Método de la silueta",
+       x = "Número de clústers (k)",
+       y = "Anchura media de la silueta") +
+  theme_minimal()
+```
+En el gráfico de la silueta se puede apreciar que la diferencia de anchuras utilizando varias cantidades de clústers es muy similar, no hay una mejora muy notable y además todos los valores obtenidos son bajos. Teniendo en cuenta ambos gráficos, hemos decidido quedarnos con **k=3**, aunque vistos los resultados otra cantidad podría ser igualmente válida, ya que no hay un número evidente a definir.
+
+```{r}
+# Definimos la cantidad de clústers
+k <- 3
+set.seed(42)
+# Aplicamos kmeans a los datos
+kmeans_resultado <- kmeans(datos_kmeans, centers = k)
+
+asignaciones <- kmeans_resultado$cluster
+centros <- kmeans_resultado$centers
+centrod_df <- as.data.frame(centros)
+
+# Tamaño de cada clúster
+kmeans_resultado$size
+
+# Centroides de cada clúster
+round(centros, 3)
+
+# Creamos un DataFrame para ver dónde ha caído cada clase
+df_completo <- na.omit(data)
+df_completo$Cluster <- as.factor(asignaciones)
+
+table(df_completo$Cluster, df_completo$Schizophrenia)
+
+df_completo %>%
+  select(Fatigue, Slowing, Pain, Hygiene, Movement, Cluster) %>%
+  pivot_longer(-Cluster, names_to = "Sintoma", values_to = "Valor") %>%
+  ggplot(aes(x = Cluster, y = Valor, fill = Cluster)) +
+  geom_boxplot(alpha = 0.8, color = "black") +
+  facet_wrap(~Sintoma, ncol = 3) +
+  scale_fill_manual(values = c("#E74C3C", "#2ECC71", "#3498DB")) +
+  labs(title = "Distribución de síntomas por clúster",
+       x = "Cluster", y = "Puntuación clínica") +
+  theme_bw() +
+  theme(
+    legend.position = "none",
+    strip.background = element_rect(fill = "#2C3E50"),
+    strip.text = element_text(color = "white", face = "bold")
+  )
+```
+En la tabla del DataFrame se puede ver que la mayoría de los casos de *Low proneness* han caído en el mismo grupo, mientras que la mayoría de los casos de *Very high proneness* han caído en otro grupo diferente. Las clases intermedias se encuentran más dispersadas a lo largo de todos los grupos.
+
+Si analizamos la distribución de síntomas por clúster, vemos que los síntomas *Pain* y *Hygiene* son los síntomas que mejor se han separado, mientras que las demás no ha sido posible distinguirlas eficientemente.
+
+
+```{r}
+library(factoextra)
+fviz_cluster(kmeans_resultado, data = datos_kmeans,
+             geom = "point",
+             alpha = 0.15,
+             pointsize = 0.8,
+             ellipse.type = "norm",
+             palette = c("#E74C3C", "#2ECC71", "#3498DB"),
+             ggtheme = theme_minimal(),
+             main = "Segmentación de pacientes por K-Means (k=3)")
+```
+En el gráfico de dispersión se puede apreciar que los grupos obtenidos no han conseguido separar los diferentes síntomas correctamente, al igual que se veía en los boxplot de cada síntoma.
+
+## Sección 5. Visualización
+
+Hemos diseñado una aplicación sencilla para poder visualizar los datos del dataset de una manera adecuada. Para ello, el usuario puede filtrar los datos mediante el panel lateral, en el que se puede seleccionar el género del paciente, su estado civil, su rango de edad y el síntoma que se quiere visualizar. Una vez hecha la selección la aplicación se encarga de actualizar en tiempo real los distintos gráficos que se generan. En las capturas de pantalla que aparecen a continuación se puede apreciar la interfaz de la aplicación.
+```{r, eval=FALSE}
+library(shiny)
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+
+# Definimos el factor ordenado
+data$Schizophrenia <- factor(data$Schizophrenia,
+                             levels = c("Low Proneness", "Moderate Proneness", "Elevated Proneness", "High Proneness", "Very High Proneness"),
+                             ordered = TRUE)
+
+# Creamos la interfaz
+ui <- fluidPage(
+  titlePanel("Análisis de Síntomas de Esquizofrenia"),
+  
+  sidebarLayout(
+    sidebarPanel(
+      
+      # Filtro de género
+      selectInput("genero", "Género:",
+                  choices = c("Todos", unique(data$Gender)),
+                  selected = "Todos"),
+      
+      # Filtro de estado civil
+      selectInput("estado_civil", "Estado civil:",
+                  choices = c("Todos", unique(data$Marital_Status)),
+                  selected = "Todos"),
+      
+      # Filtro de edad
+      sliderInput("edad", "Rango de edad:",
+                  min = min(data$Age),
+                  max = max(data$Age),
+                  value = c(min(data$Age), max(data$Age))),
+      
+      # Filtro de síntoma
+      selectInput("sintoma", "Síntoma a visualizar:",
+                  choices = c("Fatigue", "Slowing", "Pain", "Hygiene", "Movement"),
+                  selected = "Fatigue")
+    ),
+    
+    mainPanel(
+      # Definimos las distintas pestañas
+      tabsetPanel(
+        
+        # Distribución del síntoma seleccionado
+        tabPanel("Distribución del síntoma",
+                 br(),
+                 plotOutput("histograma")),
+        
+        # Síntomas por nivel de propensión
+        tabPanel("Síntomas por diagnóstico",
+                 br(),
+                 plotOutput("boxplot")),
+        
+        # Distribución del diagnóstico
+        tabPanel("Distribución del diagnóstico",
+                 br(),
+                 plotOutput("barplot")),
+      )
+    )
+  )
+)
+
+# Creamos el servidor
+server <- function(input, output) {
+  
+  # Obtenemos los datos de los filtros
+  datos_filtrados <- reactive({
+    df <- data
+    
+    if (input$genero != "Todos")
+      df <- df %>% filter(Gender == input$genero)
+    
+    if (input$estado_civil != "Todos")
+      df <- df %>% filter(Marital_Status == input$estado_civil)
+    
+    df <- df %>% filter(Age >= input$edad[1] & Age <= input$edad[2])
+    
+    df
+  })
+  
+  # Generamos el histograma
+  output$histograma <- renderPlot({
+    ggplot(datos_filtrados(), aes(x = .data[[input$sintoma]], fill = Schizophrenia)) +
+      geom_histogram(bins = 30, color = "black", alpha = 0.7) +
+      scale_fill_brewer(palette = "YlOrRd") +
+      labs(title = paste("Distribución de", input$sintoma),
+           x = input$sintoma, y = "Frecuencia") +
+      theme_minimal()
+  })
+  
+  # Generamos el boxplot
+  output$boxplot <- renderPlot({
+    ggplot(datos_filtrados(), aes(x = Schizophrenia, 
+                                  y = .data[[input$sintoma]], 
+                                  fill = Schizophrenia)) +
+      geom_boxplot(alpha = 0.8, color = "black") +
+      scale_fill_brewer(palette = "YlOrRd") +
+      labs(title = paste(input$sintoma, "por nivel de propensión"),
+           x = "", y = input$sintoma) +
+      theme_minimal() +
+      theme(axis.text.x = element_text(angle = 45, hjust = 1),
+            legend.position = "none")
+  })
+  
+  # Generamos el barplot
+  output$barplot <- renderPlot({
+    ggplot(datos_filtrados(), aes(x = Schizophrenia, fill = Schizophrenia)) +
+      geom_bar(color = "black", alpha = 0.8) +
+      scale_fill_brewer(palette = "YlOrRd") +
+      labs(title = "Distribución del nivel de propensión a la esquizofrenia",
+           x = "", y = "Número de pacientes") +
+      theme_minimal() +
+      theme(axis.text.x = element_text(angle = 45, hjust = 1),
+            legend.position = "none")
+  })
+}
+
+# Ejecutamos la aplicación
+shinyApp(ui = ui, server = server)
+```
+
+En la primera pestaña podemos ver la frecuencia de cada síntoma en función de su severidad. A su vez, también se puede apreciar cada índice de severidad a qué grado de propensión de esquizofrenia está ligada.
+
+![]("C:/Users/oieru.DESKTOP-VQD4TJN/OneDrive/Imágenes/Screenshots/tab1.png")
+
+En la segunda pestaña se muestra un gráfico de cajas para el síntoma seleccionado por grado de propensión de esquizofrenia.
+
+![]("C:/Users/oieru.DESKTOP-VQD4TJN/OneDrive/Imágenes/Screenshots/tab2.png")
+
+Finalmente, en la tercera pestaña podemos observar un gráfico de barras que muestra el número de pacientes que tiene cada grado de propensión a la esquizofrenia.
+
+![]("C:/Users/oieru.DESKTOP-VQD4TJN/OneDrive/Imágenes/Screenshots/tab3.png")
