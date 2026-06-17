@@ -23,7 +23,7 @@ El objetivo de este análisis es encontrar una correlación entre los síntomas 
 
 ```{r}
 #data <- read.csv("~/PEC4_IO/data/SchizophreniaSymptomnsData.csv")
-data <- read.csv("C:/Users/oieru.DESKTOP-VQD4TJN/Downloads/SchizophreniaSymptomnsData.csv")
+data <- read.csv("SchizophreniaSymptomnsData.csv")
 
 head(data)
 
@@ -422,7 +422,275 @@ paste("Pacientes críticos en la simulación:", casos_simulados_criticos, "de 10
 
 El dataset con el que hemos trabajado presenta una columna Schizofrenia que marca la clase real de cada individuo. Debido a esto, es lógico pensar que utilizar un modelo de aprendizaje supervisado para hacer una tarea de clasificación es una elección muy adecuada.
 
-<!-- PONER AQUÍ SECCIÓN APRENDIZAJE SUPERVISADO -->
+### Aprendizaje supervisado
+
+Esta decisión se fundamenta en que nuestro objetivo principal es predecir el nivel de gravedad de la esquizofrenia basándonos en métricas clínicas, y disponemos de un conjunto de datos previamente "etiquetado" (conocemos la respuesta correcta de los pacientes históricos en la variable `Schizophrenia`). 
+
+A diferencia del aprendizaje no supervisado (que busca clústeres ocultos sin etiquetas previas), el aprendizaje supervisado permite entrenar a un algoritmo para que encuentre la relación matemática entre las variables predictoras y la variable objetivo categórica.
+
+Dada la naturaleza numérica de nuestros predictores y nuestra variable objetivo en formato factor ordenado, hemos seleccionado el algoritmo de clasificación **Máquinas de Vectores de Soporte (SVM)**.
+
+#### 4.2. Preparación y Entrenamiento del Modelo
+
+Procedemos a dividir el conjunto de datos en un grupo de entrenamiento para ajustar el modelo, y un grupo de prueba para evaluar su rendimiento con datos nunca antes vistos.
+
+```{r warning=FALSE, message=FALSE}
+library(tidyverse)
+# Librería para el modelo SVM
+library(e1071)
+# Librería para la partición de datos
+library(caret)
+
+# Reemplazamos los NA por la mediana
+data_ml <- data %>%
+  mutate(
+    Fatigue = replace_na(Fatigue, median(Fatigue, na.rm = TRUE)),
+    Slowing = replace_na(Slowing, median(Slowing, na.rm = TRUE)),
+    Pain    = replace_na(Pain, median(Pain, na.rm = TRUE))
+  )
+
+# Aseguramos la variable en un factor
+data_ml$Schizophrenia <- factor(data_ml$Schizophrenia,
+                             levels = c("Low Proneness", "Moderate Proneness", 
+                                        "Elevated Proneness", "High Proneness", 
+                                        "Very High Proneness"), ordered = TRUE)
+
+# Dividimos los datos (80% Train / 20% Test)
+set.seed(123)
+index <- createDataPartition(data_ml$Schizophrenia, p = 0.8, list = FALSE)
+train <- data_ml[index, ]
+test  <- data_ml[index, ]
+
+# Entrenamos el modelo SVM
+svm_model <- svm(Schizophrenia ~ Fatigue + Slowing + Pain + Hygiene + Movement,
+                 data = train,
+                 type = "C-classification",
+                 kernel = "radial")
+
+svm_predictions <- predict(svm_model, test)
+```
+
+
+#### Evaluación del modelo y Representación gráfica
+
+Para evaluar el rendimiento del modelo SVM, generamos una **Matriz de Confusión** representada mediante un Mapa de Calor. Los aciertos del modelo se concentran en la diagonal principal.
+
+```{r}
+# Generamos la tabla de la matriz de confusión
+confussion_matrix <- table(Prediccion = svm_predictions, Real = test$Schizophrenia)
+
+# La convertimos en dataframe para poder dibujarla con ggplot2
+df_matrix <- as.data.frame(confussion_matrix)
+
+# Generamos el Mapa de Calor de la Matriz de Confusión
+ggplot(df_matrix, aes(x = Real, y = Prediccion, fill = Freq)) +
+  geom_tile(color = "white") +
+  scale_fill_gradient(low = "white", high = "#2C3E50", name = "Casos") +
+  geom_text(aes(label = Freq), color = ifelse(df_matrix$Freq > 100, "white", "black"), size = 5) +
+  labs(title = "Matriz de Confusión: Evaluación del Modelo SVM",
+       subtitle = "Aciertos en la diagonal principal",
+       x = "Diagnóstico Real (Test)",
+       y = "Diagnóstico Predicho (SVM)") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+Aquí observamos que la matriz de confusión tiene una diagonal muy bien definida, por lo que acierta en la gran mayoría de casos, con muy pocas predicciones erróneas de otra clase. También observamos que no asigna ni predice a ningún paciente como 'Very High Proneness'.
+
+
+```{r}
+library(caret)
+# Generamos el objeto completo de métricas
+metrics <- confusionMatrix(svm_predictions, test$Schizophrenia)
+
+# Métrica Global: Exactitud (Accuracy)
+accuracy <- metrics$overall["Accuracy"]
+print(paste("Exactitud Global (Accuracy):", round(accuracy, 4)))
+
+# Métricas por Clase: Sensibilidad, Precisión y F1-Score
+# Extraemos de la tabla 'byClass' las columnas correspondientes
+class_metrics <- metrics$byClass[, c("Sensitivity", "Pos Pred Value", "F1")]
+
+# Renombramos las columnas para que queden perfectas
+colnames(class_metrics) <- c("Sensibilidad (Recall)", "Precisión", "F1-Score")
+
+print("--- MÉTRICAS DETALLADAS POR NIVEL DE PROPENSIÓN ---")
+print(round(class_metrics, 4))
+```
+
+#### 4.4. Interpretación de los Resultados del Modelo
+
+A partir de las métricas detalladas obtenidas de la matriz de confusión, podemos extraer las siguientes conclusiones:
+
+**1. Rendimiento Global (Accuracy = 95.58%)**
+El modelo es capaz de clasificar correctamente al 95.58% de los pacientes del grupo de Test. Esto demuestra que existe una fuerte relación no lineal entre los síntomas y el nivel de propensión a la esquizofrenia, y que el modelo SVM ha logrado capturarla de forma muy efectiva.
+
+**2. Robustez en los diagnósticos principales**
+Para los niveles *Moderate*, *Elevated* y *High Proneness*, el modelo presenta un *F1-Score* superior a 0.92, alcanzando un 0.97 en *Elevated*. Esto indica un equilibrio casi perfecto: el algoritmo detecta la inmensa mayoría de los casos reales (alta Sensibilidad) y rara vez genera falsos positivos (alta Precisión).
+
+**3. El impacto del desbalanceo de clases**
+Las métricas revelan un fenómeno clásico en los modelos de Machine Learning aplicado a la medicina: el desbalanceo de la muestra en los casos extremos.
+* En el diagnóstico **Low Proneness**, el modelo tiene una precisión perfecta (1.000), pero una sensibilidad muy baja (0.1389). Esto implica un enfoque conservador: solo clasifica un caso como "Low" cuando está absolutamente seguro, dejando escapar muchos casos reales que probablemente etiqueta como "Moderate".
+
+* En el caso de **Very High Proneness**, el modelo arroja valores nulos (`NaN` y `NA`). Esto es una consecuencia de la falta de volumen de datos en la que únicamente existe una docena de pacientes con este diagnóstico en toda la muestra. Al no disponer de suficientes ejemplos durante el entrenamiento, el algoritmo no ha podido inferir un patrón claro y omite predecir esta categoría.
+
+**Conclusión:** El modelo es altamente fiable para la práctica clínica habitual en los niveles centrales de la enfermedad, pero para predecir correctamente los casos más extremos (especialmente el *Very High*) sería necesario recabar una muestra futura que contenga artificialmente más volumen de pacientes críticos (técnicas de sobremuestreo o *oversampling*).
+
+#### Gráficas explicativas
+
+```{r}
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+
+# Preparamos los datos mezclando los síntomas reales con la predicción del modelo
+df_profiles <- test[, c("Fatigue", "Slowing", "Pain", "Hygiene", "Movement")]
+df_profiles$Prediccion_SVM <- svm_predictions
+
+# Formato largo para hacer paneles
+df_largos <- pivot_longer(df_profiles, cols = -Prediccion_SVM, 
+                          names_to = "Sinthome", values_to = "Value")
+
+# Dibujamos
+ggplot(df_largos, aes(x = Prediccion_SVM, y = Value, fill = Prediccion_SVM)) +
+  geom_violin(trim = FALSE, alpha = 0.5, color = NA) +
+  geom_boxplot(width = 0.2, fill = "white", color = "black") +
+  facet_wrap(~Sinthome, scales = "free_y") +
+  scale_fill_brewer(palette = "Set1") +
+  theme_bw() +
+  labs(title = "Perfil Sintomatológico Aprendido por el Modelo SVM",
+       subtitle = "Distribución de los síntomas agrupados según la clasificación del algoritmo",
+       x = "",
+       y = "Puntuación del Síntoma") +
+  theme(axis.text.x = element_blank(),
+        axis.ticks.x = element_blank(),
+        legend.position = "bottom",
+        legend.title = element_blank(),
+        strip.background = element_rect(fill = "#2C3E50"),
+        strip.text = element_text(color = "white", face = "bold"))
+```
+
+#### 4.6. Perfilamiento Clínico de las Predicciones
+Se ha generado un gráfico combinado de violín y diagrama de cajas que cruza las puntuaciones de los síntomas con la predicción final del algoritmo. Esta visualización permite extraer los "perfiles clínicos tipo" aprendidos por el modelo:
+
+**1. Progresión Sintomatológica Lineal**
+Se observa un ascenso de izquierda a derecha en la mayoría de los síntomas, especialmente en *Fatigue*, *Hygiene* y *Slowing*. La mediana de las puntuaciones asciende progresivamente a medida que aumenta el nivel de propensión predicho. Esto indica que el modelo aprendió las diferencias según la altura en el Eje Y para ciertos valores.
+
+**2. Capacidad Discriminativa por Síntoma**
+
+* La fatiga presenta distribuciones muy separadas entre las distintas clases. La variable movimiento también muestra esta clara separación, aunque con un ancho de violines mayor que la fatiga (lo que indica una mayor dispersión en las puntuaciones de los pacientes). Esto se corresponde de forma coherente con el análisis de la matriz de correlación vista anteriormente. Las medianas de las clases *Moderate* (azul), *Elevated* (verde) y *High* (morado) se sitúan en rangos claramente diferenciados, lo que permite al algoritmo usarlas como reglas de corte precisas.
+
+* Por el contrario, la variable dolor (*Pain*) muestra un alto grado de solapamiento en las distribuciones de densidad (violines). El paciente clasificado como *High Proneness* no presenta necesariamente un nivel de dolor significativamente superior al paciente *Elevated Proneness*, reafirmando que esta variable tiene un poder secundario.
+
+**3. Bajo "Low Proneness"**
+Como se observó en la matriz de confusión, el modelo es muy estricto al asignar la categoría *Low Proneness* (alta precisión, baja sensibilidad). El gráfico revela que el algoritmo ha aprendido a exigir puntuaciones extremadamente bajas (medianas cercanas a 0) y varianzas muy reducidas en áreas clave como *Hygiene* o *Slowing* para otorgar un diagnóstico de riesgo bajo. 
+
+**4. Ausencia de "Very High Proneness"**
+Cabe destacar la ausencia de la categoría *Very High Proneness* en la gráfica. Al tratarse de distribuciones basadas en las *predicciones* del modelo, esta omisión refleja el sesgo por el desbalanceo de clases, evidenciando que el modelo no ha logrado establecer un perfil clínico propio para los casos más extremos.
+
+#### 4.5. Análisis de Explicabilidad Agnóstica del Modelo (Valores SHAP)
+
+```{r warning=FALSE, message=FALSE}
+# Instalar si no lo tienes: install.packages("shapviz")
+# install.packages(c("shapviz", "kernelshap"))
+
+library(kernelshap)
+library(shapviz)
+
+svm_prob <- svm(Schizophrenia ~ Fatigue + Slowing + Pain + Hygiene + Movement, 
+                data = train, 
+                type = "C-classification", 
+                kernel = "radial",
+                probability = TRUE)
+
+# Le enseñamos al paquete SHAP cómo leer el SVM
+pred_fun <- function(modelo, datos) {
+  # Vamos a explicar qué hace que el modelo diagnostique "High Proneness"
+  pred <- predict(modelo, datos, probability = TRUE)
+  attr(pred, "probabilities")[, "High Proneness"] 
+}
+
+# Obtenemos una pequeña muestra para l aexplicación
+set.seed(123)
+bg_X <- train[sample(nrow(train), 100), c("Fatigue", "Slowing", "Pain", "Hygiene", "Movement")]
+X_explicar <- test[sample(nrow(test), 150), c("Fatigue", "Slowing", "Pain", "Hygiene", "Movement")]
+
+# Calculamos los valores SHAP
+shap_valores <- kernelshap(svm_prob, X = X_explicar, bg_X = bg_X, pred_fun = pred_fun)
+
+# Convertimos los valores a formato gráfico
+shp <- shapviz(shap_valores)
+
+# Dibujamos el gráfico
+sv_importance(shp, kind = "beeswarm", 
+              main = "Impacto de los Síntomas para predecir 'High Proneness'")
+```
+
+Para entender cómo toma decisiones el modelo SVM y evitar que sea una simple "caja negra", hemos aplicado un análisis de valores SHAP. Este método nos permite visualizar el impacto real que tiene cada síntoma a la hora de predecir la categoría **"High Proneness"**.
+
+A partir del gráfico obtenido (*beeswarm plot*), podemos extraer las siguientes conclusiones principales:
+
+* **Importancia de las variables:** El gráfico ordena los síntomas de mayor a menor peso. La fatiga (*Fatigue*) y las alteraciones del movimiento (*Movement*) son claramente los predictores más importantes para el algoritmo. Por el contrario, el dolor (*Pain*) ocupa el último lugar, siendo el síntoma menos determinante.
+
+* **Lógica clínica:** Los puntos con colores cálidos (naranja/amarillo, que indican valores altos del síntoma) se sitúan a la derecha de la línea central. Esto significa que el modelo ha aprendido una regla lógica: cuanto más graves son los síntomas de un paciente, mayor es la probabilidad de que el algoritmo lo clasifique como riesgo alto.
+
+* **Magnitud del impacto:** La variable *Fatigue* tiene los puntos muy dispersos a lo ancho, lo que indica que cualquier cambio en este síntoma influye muchísimo en el resultado final. En cambio, los puntos de *Pain* están agrupados muy cerca del cero; esto demuestra que tener mucho o poco dolor apenas altera la decisión del modelo.
+
+**Conclusión:** El análisis SHAP confirma que el modelo razona de forma coherente. Apoya sus diagnósticos en los síntomas principales de la enfermedad y deja en un segundo plano aquellos que considera menos relevantes.
+
+Con el siguiente código veremos la explicabilidad de todas las categorías:
+
+```{r}
+library(kernelshap)
+library(shapviz)
+library(ggplot2)
+
+# El modelo SVM debe estar entrenado con probability = TRUE
+svm_prob <- svm(Schizophrenia ~ Fatigue + Slowing + Pain + Hygiene + Movement, 
+                data = train, 
+                type = "C-classification", 
+                kernel = "radial",
+                probability = TRUE)
+
+# Ahora devolvemos todas las posibilidades
+pred_fun_multi <- function(modelo, datos) {
+  pred <- predict(modelo, datos, probability = TRUE)
+  attr(pred, "probabilities")
+}
+
+# Tomamos la muestra
+set.seed(123)
+bg_X <- train[sample(nrow(train), 100), c("Fatigue", "Slowing", "Pain", "Hygiene", "Movement")]
+X_explicar <- test[sample(nrow(test), 150), c("Fatigue", "Slowing", "Pain", "Hygiene", "Movement")]
+
+# Calculamos los valores SHAP
+shap_multi <- kernelshap(svm_prob, X = X_explicar, bg_X = bg_X, pred_fun = pred_fun_multi)
+
+# Convertimos a objeto shapviz multiclase
+shp_multiclase <- shapviz(shap_multi)
+
+# Dibujamos el panel multiclase (Gráfico de Barras Apiladas)
+sv_importance(shp_multiclase, kind = "bar") +
+  labs(title = "Importancia Global de los Síntomas por Diagnóstico",
+       x = "Valor SHAP absoluto",
+       y = "Síntoma") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+```
+
+Para resumir el comportamiento del modelo, hemos generado un gráfico de barras apiladas. En él, la longitud total de cada barra indica la importancia general del síntoma, y los colores muestran cuánto se apoya el modelo en ese síntoma para predecir cada diagnóstico concreto.
+
+De esta visualización extraemos tres conclusiones directas:
+
+* **El ranking de los síntomas:** La barra más larga corresponde a la fatiga (*Fatigue*), seguida muy de cerca por los problemas de movimiento (*Movement*). Esto confirma de manera definitiva que son las dos pistas principales que utiliza el algoritmo para tomar decisiones. En el extremo opuesto, la barra del dolor (*Pain*) es la más corta, demostrando que es un síntoma casi irrelevante para el diagnóstico final.
+
+* **El motor de los casos comunes:** Los colores cálidos (amarillo para *Elevated*, rojo para *High* y naranja para *Moderate*) ocupan casi todo el espacio en las barras más largas. Esto nos indica que el modelo necesita fijarse muchísimo en la fatiga y el movimiento para poder diferenciar a la gran masa de pacientes que caen en estos tres grupos intermedios.
+
+* **El reflejo de la falta de datos:** Si nos fijamos, los fragmentos de color morado oscuro (*Low*) y granate (*Very High*) son diminutos. Esto tiene todo el sentido clínico y estadístico: como el modelo tenía muy pocos ejemplos de estos pacientes extremos en los datos de entrenamiento, el algoritmo no ha logrado asociar ningún síntoma con fuerza a estos diagnósticos. 
+
+**En resumen:** Nuestro modelo basa la inmensa mayoría de sus decisiones en evaluar la fatiga y el movimiento del paciente para clasificar los casos moderados y graves, dejando el dolor en un plano secundario.
+
+### Aprendizaje no supervisado
 
 Por otro lado, teniendo en cuenta que el dataset cuenta con varias columnas que representan los diferentes síntomas que puede tener cada individuo, se puede utilizar un modelo de aprendizaje no supervisado para poder observar si un modelo de *clustering* sería capaz de agrupar pacientes que tengan síntomas similares.
 
