@@ -14,7 +14,7 @@ Para la realización de la PEC4 hemos decidido utilizar el dataset Schizofrenia 
 
 Tenemos bastante interés en hacer un estudio sobre la salud mental y hemos pensado que analizar una enfermedad como la esquizofrenia podría ser muy interesante. En lo que respecta al conjunto de datos seleccionado, hemos decidido quedarnos con este debido a que presenta unas variables sencillas pero relevantes y, comparándolo con otros datasets relacionados que hemos valorado, nos resulta un dataset fácil de utilizar, ya que por ejemplo las variables de los síntomas vienen normalizadas en función de la gravedad. Dicho esto, este dataset parece que se ha generado artificialmente y no hay indicios de que los datos representen casos reales. Aunque para un análisis profesional de la esquizofrenia es imprescincible utilizar datos verídicos, obtener datos reales es una tarea extremadamente compleja y se podrían tener problemas de privacidad de datos. Es por ello que el hecho de que sean datos ficticios nos facilita el trabajo a la hora de hacer un análisis a nivel académico.
 
-El objetivo de este análisis es encontrar una correlación entre los síntomas que pueda tener un individuo y su grado de propensidad a la esquizofrenia.
+Los objetivos de este análisis son encontrar una correlación entre los síntomas que pueda tener un individuo y su grado de propensidad a la esquizofrenia, conseguir desarrollar un modelo predictivo para la detección de pacientes con esquizofrenia y, en términos más generales, entender mejor no solo la esquizofrenia sino las enfermedades de salud mental y los individuos que las padecen.
 
 ## Sección 2. Prospección y preparación de los datos
 
@@ -922,7 +922,7 @@ Finalmente, en la tercera pestaña podemos observar un gráfico de barras que mu
 
 ## Sección 6. Conclusiones
 
-En lo que respecta a la aplicación de modelos de aprendizaje no supervisado, los resultados obtenidos muestran que no existe una correlación clara de los pacientes que presentan síntomas similares.
+En lo que respecta a la aplicación de modelos de aprendizaje no supervisado, los resultados obtenidos muestran que no existe una correlación clara de los pacientes que presentan síntomas similares, los niveles de los síntomas varían demasiado como para encontrar una segmentación clara entre los grupos.
 
 Como se ha explicado en la primera sección, el dataset utilizado no dispone de datos de pacientes reales, por lo que a la hora de hacer un análisis más avanzado habría que utilizar un conjunto de datos que muestre información real. Asimismo, por mucho que el análisis y los experimentos que hemos llevado a cabo puedan ser de utilidad para entender un poco más la esquizofrenia y los pacientes que la padecen, por la misma razón de que el dataset no cuenta con datos reales, no sería éticamente correcto utilizar los resultados obtenidos para una toma de decisiones aplicada a casos prácticos.
 
