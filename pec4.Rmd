@@ -22,7 +22,6 @@ El objetivo de este análisis es encontrar una correlación entre los síntomas 
 
 
 ```{r}
-#data <- read.csv("~/PEC4_IO/data/SchizophreniaSymptomnsData.csv")
 data <- read.csv("SchizophreniaSymptomnsData.csv")
 
 head(data)
@@ -538,7 +537,8 @@ Las métricas revelan un fenómeno clásico en los modelos de Machine Learning a
 
 #### Gráficas explicativas
 
-```{r}
+
+```{r, fig.align='center'}
 library(ggplot2)
 library(dplyr)
 library(tidyr)
@@ -557,7 +557,7 @@ ggplot(df_largos, aes(x = Prediccion_SVM, y = Value, fill = Prediccion_SVM)) +
   geom_boxplot(width = 0.2, fill = "white", color = "black") +
   facet_wrap(~Sinthome, scales = "free_y") +
   scale_fill_brewer(palette = "Set1") +
-  theme_bw() +
+  theme_bw(base_size = 8) +
   labs(title = "Perfil Sintomatológico Aprendido por el Modelo SVM",
        subtitle = "Distribución de los síntomas agrupados según la clasificación del algoritmo",
        x = "",
@@ -674,7 +674,7 @@ sv_importance(shp_multiclase, kind = "bar") +
   labs(title = "Importancia Global de los Síntomas por Diagnóstico",
        x = "Valor SHAP absoluto",
        y = "Síntoma") +
-  theme_bw() +
+  theme_bw(base_size = 8) +
   theme(legend.position = "bottom")
 ```
 
@@ -697,7 +697,7 @@ Por otro lado, teniendo en cuenta que el dataset cuenta con varias columnas que 
 El primer paso es definir el número de clústers que se van a utilizar. Los métodos más comunes para ello en aprendizaje no supervisado son el método del codo y el método de la silueta.
 
 En el método del codo se mira la inercia intra-clúster, es decir, en cada clúster se mide la distancia de cada punto respecto al centro del clúster. El cómputo de todas las distancias de un grupo se llama inercia, y cuanto más baja sea más compacto y mejor definido estará el cluster. El número óptimo de clústers lo define el codo, que representa el punto en el que el gráfico presenta un cambio abrupto.
-```{r}
+```{r, message=FALSE}
 # Se importa factoextra para generar los gráficos
 library(factoextra)
 
@@ -715,7 +715,7 @@ Uno de los problemas de este método es que a veces es complicado definir dónde
 
 En el método de la silueta se mide la distancia inter-clúster, es decir, se comprueba la separación entre los diferentes grupos. Un valor mayor representa una mejor separación, y el número óptimo de clústers es el punto que maximiza dicho valor.
 
-```{r}
+```{r, message=FALSE, warning=FALSE}
 # Se crea un gráfico de silueta ó inter-clúster
 fviz_nbclust(datos_kmeans, kmeans, method = "silhouette") +
   labs(title = "Método de la silueta",
@@ -793,7 +793,8 @@ library(tidyr)
 
 # Definimos el factor ordenado
 data$Schizophrenia <- factor(data$Schizophrenia,
-                             levels = c("Low Proneness", "Moderate Proneness", "Elevated Proneness", "High Proneness", "Very High Proneness"),
+                             levels = c("Low Proneness", "Moderate Proneness",
+                                        "Elevated Proneness", "High Proneness", "Very High Proneness"),
                              ordered = TRUE)
 
 # Creamos la interfaz
@@ -909,12 +910,20 @@ shinyApp(ui = ui, server = server)
 
 En la primera pestaña podemos ver la frecuencia de cada síntoma en función de su severidad. A su vez, también se puede apreciar cada índice de severidad a qué grado de propensión de esquizofrenia está ligada.
 
-![]("C:/Users/oieru.DESKTOP-VQD4TJN/OneDrive/Imágenes/Screenshots/tab1.png")
+![]("img/tab1.png")
 
 En la segunda pestaña se muestra un gráfico de cajas para el síntoma seleccionado por grado de propensión de esquizofrenia.
 
-![]("C:/Users/oieru.DESKTOP-VQD4TJN/OneDrive/Imágenes/Screenshots/tab2.png")
+![]("img/tab2.png")
 
 Finalmente, en la tercera pestaña podemos observar un gráfico de barras que muestra el número de pacientes que tiene cada grado de propensión a la esquizofrenia.
 
-![]("C:/Users/oieru.DESKTOP-VQD4TJN/OneDrive/Imágenes/Screenshots/tab3.png")
+![]("img/tab3.png")
+
+## Sección 6. Conclusiones
+
+En lo que respecta a la aplicación de modelos de aprendizaje no supervisado, los resultados obtenidos muestran que no existe una correlación clara de los pacientes que presentan síntomas similares.
+
+Como se ha explicado en la primera sección, el dataset utilizado no dispone de datos de pacientes reales, por lo que a la hora de hacer un análisis más avanzado habría que utilizar un conjunto de datos que muestre información real. Asimismo, por mucho que el análisis y los experimentos que hemos llevado a cabo puedan ser de utilidad para entender un poco más la esquizofrenia y los pacientes que la padecen, por la misma razón de que el dataset no cuenta con datos reales, no sería éticamente correcto utilizar los resultados obtenidos para una toma de decisiones aplicada a casos prácticos.
+
+El trabajo en grupo se ha desarrollado de una forma más que correcta, cada uno ha cumplido con su trabajo en los plazos que habíamos definido y la comunicación ha sido muy buena. Creemos que el informe que hemos desarrollado es muy rico en experimentos, hemos querido darle cierta profundidad al análisis para poder entender la enfermedad que hemos tratado, y además el hecho de complementar toda la información con gráficos pertinentes hace que el proyecto también se entienda de una forma mucho más visual.
